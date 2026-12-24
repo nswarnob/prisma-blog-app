@@ -3,13 +3,25 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { prisma } from "./prisma";
 import nodemailer from "nodemailer";
 
+const appUrl = process.env.APP_URL;
+const smtpUser = process.env.SMTP_USER;
+const smtpPassword = process.env.SMTP_PASSWORD;
+
+if (!appUrl) {
+  throw new Error("APP_URL is required");
+}
+
+if (!smtpUser || !smtpPassword) {
+  throw new Error("SMTP_USER and SMTP_PASSWORD are required");
+}
+
 const transporter = nodemailer.createTransport({
   host: "smtp.gmail.com",
-  port: 587,
+  port: Number(process.env.SMTP_PORT ?? 587),
   secure: false, // use STARTTLS (upgrade connection to TLS after connecting)
   auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
+    user: smtpUser,
+    pass: smtpPassword,
   },
 });
 
@@ -17,7 +29,7 @@ export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql", // or "mysql", "sqlite", ...etc
   }),
-  trustedOrigins: [process.env.APP_URL!],
+  trustedOrigins: [appUrl],
   user: {
     additionalFields: {
       firstName: {
@@ -54,14 +66,12 @@ export const auth = betterAuth({
   emailVerification: {
     sendOnSignUp: true,
     
-    sendVerificationEmail: async ({ user, url, token }, request) => {
-      try {
-        const verificationLink = `${process.env.APP_URL}/verify-email?token=${token}`;
+    sendVerificationEmail: async ({ user, url }) => {
         const info = await transporter.sendMail({
-          from: '"Prisma Blog" <team@example.com>', // sender address
-          to: "alice@example.com, bob@example.com", // list of recipients
-          subject: "Please Verify Your Email", // subject line
-          text: "Hello world?", // plain text body
+          from: `"Prisma Blog" <${smtpUser}>`,
+          to: user.email,
+          subject: "Please verify your email",
+          text: `Verify your email address: ${url}`,
           html: `
 <!DOCTYPE html>
 <html lang="en">
@@ -106,18 +116,8 @@ export const auth = betterAuth({
                 to activate your account and get started.
               </p>
 
-              <!-- OTP -->
-              <div style="background:#f3f4f6; padding:18px; border-radius:8px; margin-bottom:25px;">
-                <p style="color:#6b7280; font-size:13px; margin:0 0 10px;">
-                  Your verification code
-                </p>
-                <h1 style="color:#4f46e5; font-size:32px; letter-spacing:8px; margin:0;">
-                  {{OTP_CODE}}
-                </h1>
-              </div>
-
               <!-- Verify Button -->
-              <a href=`${verificationLink}`
+              <a href="${url}"
                 style="display:inline-block; background:#4f46e5; color:#ffffff;
                 text-decoration:none; padding:14px 35px; border-radius:7px;
                 font-size:15px; font-weight:bold;">
@@ -125,8 +125,7 @@ export const auth = betterAuth({
               </a>
 
               <p style="color:#9ca3af; font-size:13px; line-height:1.6; margin-top:25px;">
-                This verification code will expire in 10 minutes.
-                Please do not share it with anyone.
+                This verification link will expire soon. Please do not share it.
               </p>
 
               <p style="color:#9ca3af; font-size:13px; line-height:1.6;">
@@ -163,12 +162,7 @@ export const auth = betterAuth({
 `, // HTML body
         });
 
-        console.log("Message sent: %s", info.messageId);
-        // Preview URL is only available when using an Ethereal test account
-        console.log("Preview URL: %s", nodemailer.getTestMessageUrl(info));
-      } catch (err) {
-        console.error("Error while sending mail:", err);
-      }
+        console.log("Verification email sent: %s", info.messageId);
     },
   },
 });

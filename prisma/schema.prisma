@@ -12,41 +12,108 @@ datasource db {
   provider = "postgresql"
 }
 
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  firstName     String
+  lastName      String
+  role          String    @default("user")
+  phoneNumber   String?
+  status        String    @default("active")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  issuer                String
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([issuer, accountId])
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
 model Post {
-  id        String      @id @default(uuid())
-  title     String   @db.VarChar(255)
-  content   String? @db.Text
-  thumbnail String? 
-  isFeatured Boolean  @default(false)
-  status    PostStatus @default(DRAFT)
-  tags  String[]
-  views     Int       @default(0)
-  authorId  String
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  comments  Comment[]
+  id         String     @id @default(uuid())
+  title      String     @db.VarChar(255)
+  content    String?    @db.Text
+  thumbnail  String?
+  isFeatured Boolean    @default(false)
+  status     PostStatus @default(DRAFT)
+  tags       String[]
+  views      Int        @default(0)
+  authorId   String
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  comments   Comment[]
 
   @@index([authorId])
   @@map("posts")
 }
 
 model Comment {
-  id        String   @id @default(uuid())
-  content   String   @db.Text
+  id        String    @id @default(uuid())
+  content   String    @db.Text
   postId    String
-  post      Post     @relation(fields: [postId], references: [id])  
+  post      Post      @relation(fields: [postId], references: [id])
   authorId  String
-  parentId String?
-  parent Comment? @relation("CommentToComment",fields: [parentId], references:[id])
-  comments Comment[] @relation("CommentToComment")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  parentId  String?
+  parent    Comment?  @relation("CommentToComment", fields: [parentId], references: [id])
+  comments  Comment[] @relation("CommentToComment")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   @@index([postId])
   @@index([authorId])
   @@map("comments")
 }
-
 
 enum PostStatus {
   DRAFT
